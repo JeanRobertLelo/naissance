@@ -31,6 +31,9 @@ springdoc:
   paths-to-match:
     - /api/**
 
+rsa:
+  public-key: classpath:certs/public.pem
+  private-key: classpath:certs/private.pm
 
 app:
   mailpit:

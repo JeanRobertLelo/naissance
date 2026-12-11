@@ -1,5 +1,11 @@
 package fr.jrlelo.bnaiss.security;
 
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
 import fr.jrlelo.bnaiss.profiles.ProfilesService;
 import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +20,10 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 import static org.springframework.http.HttpMethod.POST;
@@ -25,6 +35,7 @@ import static org.springframework.security.config.http.SessionCreationPolicy.STA
 public class ApplicationSecurity {
     private final BCryptPasswordEncoder passwordEncoder;
     private final ProfilesService profilesService;
+    private final RsaKeys rsaKeys;
 
     @Bean
     // cors(cross origin request service : Si vous avez deux domaines avec de numero de port différent, ils
@@ -52,6 +63,7 @@ public class ApplicationSecurity {
                         session ->
                                 session.sessionCreationPolicy(STATELESS)
                 )
+                .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();
     }
 
@@ -75,5 +87,22 @@ public class ApplicationSecurity {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(this.profilesService);
         provider.setPasswordEncoder(this.passwordEncoder);
         return provider;
+    }
+
+    @Bean
+    JwtDecoder jwtDecoder() {
+        return NimbusJwtDecoder
+                .withPublicKey(this.rsaKeys.publicKey())
+                .build();
+    }
+
+    @Bean
+    JwtEncoder jwtEncoder() {
+        final JWK jwk = new RSAKey
+                .Builder(this.rsaKeys.publicKey())
+                .privateKey(this.rsaKeys.privateKey())
+                .build();
+        JWKSource<SecurityContext> jwkSource = new ImmutableJWKSet<>(new JWKSet(jwk));
+        return new NimbusJwtEncoder(jwkSource);
     }
 }
