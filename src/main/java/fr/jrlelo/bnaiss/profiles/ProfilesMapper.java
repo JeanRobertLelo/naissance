@@ -30,6 +30,7 @@ public class ProfilesMapper {
     }
 
     public ProfileDTO entityToDto(Profile entity) {
+        if (entity == null) return null;
         ProfileDTO profileDTO = ProfileDTO
                 .builder()
                 .firstName(entity.getFirstName())

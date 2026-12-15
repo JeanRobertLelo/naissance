@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDate;
+import fr.jrlelo.bnaiss.shared.Statut;
 import java.time.LocalDateTime;
 
 @Entity
@@ -21,6 +22,10 @@ public class Declaration {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
     private LocalDateTime creation;
+    private LocalDate dateNaissance;
+    private String hopital;
+    @Enumerated(EnumType.STRING)
+    private Statut statut;
     // un parent peur faire une declaration
     // une declaration peut être faite par plusieurs parents
     // Qu'est ce qui se passe quand on veut créer une déclaration : il faut qu'on ait deja créé le père en base de données

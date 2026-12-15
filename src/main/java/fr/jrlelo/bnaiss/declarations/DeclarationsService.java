@@ -1,55 +1,68 @@
 package fr.jrlelo.bnaiss.declarations;
 
-
 import fr.jrlelo.bnaiss.profiles.ProfileDTO;
-import fr.jrlelo.bnaiss.profiles.ProfilesService;
+import fr.jrlelo.bnaiss.profiles.ProfileRepository;
+import fr.jrlelo.bnaiss.shared.Statut;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.List;
-import java.util.Objects;
+
+import static org.springframework.http.HttpStatus.*;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class DeclarationsService {
     private final DeclarationsRepository declarationsRepository;
-    private final ProfilesService profilesService;
+    private final ProfileRepository profiles;
     private final DeclarationsMapper declarationsMapper;
 
+    public Declaration chercher(int id) {
+        return declarationsRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Déclaration introuvable"));
+    }
+
     public DeclarationDTO getDeclarationById(Integer id) {
-        Declaration entityDeclaration = declarationsRepository.findById(id).orElse(null);
-        DeclarationDTO declarationDTO = null;
-        if(!Objects.isNull(entityDeclaration)) {
-            declarationDTO = declarationsMapper.entityToDTO(entityDeclaration);
+        return declarationsMapper.entityToDTO(chercher(id));
+    }
+
+    @Transactional
+    public DeclarationDTO createDeclaration(DeclarationDTO dto) {
+        verifier(dto.getChild());
+        verifier(dto.getFirstParent());
+        if (dto.getSecondParent() != null) verifier(dto.getSecondParent());
+        if (dto.getDateNaissance() == null || dto.getDateNaissance().isAfter(LocalDate.now())
+                || invalide(dto.getHopital())) {
+            throw new ResponseStatusException(BAD_REQUEST, "Date de naissance ou hôpital invalide");
         }
-        return declarationDTO;
+        Declaration d = declarationsMapper.dtoToEntity(dto);
+        d.setChild(profiles.save(d.getChild()));
+        d.setFather(profiles.save(d.getFather()));
+        if (d.getMother() != null) d.setMother(profiles.save(d.getMother()));
+        return declarationsMapper.entityToDTO(declarationsRepository.save(d));
     }
 
-    public DeclarationDTO createDeclaration(DeclarationDTO declaration) {
-        Declaration declarationSaved = declarationsRepository.save(declarationsMapper.dtoToEntity(declaration));
-        return getDeclarationDTO(declarationsMapper.entityToDTO(declarationSaved));
+    private boolean invalide(String valeur) {
+        return valeur == null || valeur.isBlank() || valeur.length() > 200;
     }
 
-    public DeclarationDTO updateDeclaration(int declarationId) {
-        Declaration declarationDB = declarationsMapper.dtoToEntity(getDeclarationById(declarationId));
-        return getDeclarationDTO(declarationsMapper.entityToDTO(declarationDB));
+    private void verifier(ProfileDTO p) {
+        if (p == null || invalide(p.getFirstName()) || invalide(p.getLastName())
+                || (p.getEmail() != null && p.getEmail().length() > 200)
+                || (p.getPhone() != null && p.getPhone().length() > 200)) {
+            throw new ResponseStatusException(BAD_REQUEST, "Profil invalide");
+        }
     }
 
-    private DeclarationDTO getDeclarationDTO(DeclarationDTO declarationDB) {
-
-        ProfileDTO childProfile = this.profilesService.createProfile(declarationDB.getChild());
-        ProfileDTO fatherProfile = this.profilesService.createProfile(declarationDB.getFirstParent());
-        ProfileDTO motherProfile = this.profilesService.createProfile(declarationDB.getSecondParent());
-
-        declarationDB.setChild(childProfile);
-        declarationDB.setFirstParent(fatherProfile);
-        declarationDB.setSecondParent(motherProfile);
-
-        return declarationsMapper.entityToDTO(declarationsRepository.save(declarationsMapper.dtoToEntity(declarationDB)));
-    }
-
-    public void deleteDeclaration(Integer id) {
-        declarationsRepository.deleteById(id);
+    @Transactional
+    public DeclarationDTO modifierStatut(int id, Statut statut) {
+        Declaration d = chercher(id);
+        d.setStatut(statut);
+        return declarationsMapper.entityToDTO(d);
     }
 
     public List<DeclarationDTO> getAllDeclarations() {
